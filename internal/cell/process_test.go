@@ -448,3 +448,53 @@ func TestTitleWithAStarDoesNotSpillOntoTheScreen(t *testing.T) {
 		}
 	}
 }
+
+// TestModifiedEnterBreaksTheLine: ctrl+enter and shift+enter reach the
+// program as a line feed (ctrl+j), the new line Claude Code takes; a plain
+// enter is still a carriage return, which submits.
+func TestModifiedEnterBreaksTheLine(t *testing.T) {
+	for _, c := range []struct {
+		code rune
+		mod  int
+		want string
+	}{
+		{vt.KeyEnter, 0, "\r"},
+		{vt.KeyEnter, int(vt.ModCtrl), "\n"},
+		{vt.KeyEnter, int(vt.ModShift), "\n"},
+		{vt.KeyBackspace, int(vt.ModAlt), "\x1b\x7f"},
+		{vt.KeyBackspace, int(vt.ModAlt | vt.ModCtrl), "\x1b\x7f"},
+	} {
+		screen := vt.NewSafeEmulator(20, 2)
+		p := &Process{emulator: screen}
+		got := make(chan string, 1)
+		go func() {
+			buf := make([]byte, 16)
+			n, _ := screen.Read(buf)
+			got <- string(buf[:n])
+		}()
+		if err := p.Key(Keystroke{Code: c.code, Mod: c.mod}); err != nil {
+			t.Fatalf("mod %d: %v", c.mod, err)
+		}
+		select {
+		case sent := <-got:
+			if sent != c.want {
+				t.Fatalf("mod %d sent %q, want %q", c.mod, sent, c.want)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("mod %d sent nothing", c.mod)
+		}
+		_ = screen.Close()
+	}
+}
+
+// TestHyperlinkKeepsItsAddress: an OSC 8 with parameters (Claude Code sends
+// id=…) comes out of the internal screen with the address in the address's
+// place — swapped, the outer terminal opens "id=…" instead of the link.
+func TestHyperlinkKeepsItsAddress(t *testing.T) {
+	screen := vt.NewSafeEmulator(40, 2)
+	defer screen.Close()
+	_, _ = screen.Write([]byte("\x1b]8;id=1g08k;https://example.com/a\x1b\\link\x1b]8;;\x1b\\"))
+	if drawn := screen.Render(); !strings.Contains(drawn, "8;id=1g08k;https://example.com/a") {
+		t.Fatalf("the link lost its address: %q", drawn)
+	}
+}

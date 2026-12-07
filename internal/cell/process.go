@@ -393,6 +393,20 @@ func (p *Process) Key(tap Keystroke) error {
 		p.emulator.SendText(tap.Text)
 		return nil
 	}
+	// Ctrl+Enter and Shift+Enter break the line: the internal screen sends
+	// them as a plain enter, which submits the prompt. A line feed (ctrl+j)
+	// is what Claude Code — and readline — take as a new line.
+	if tap.Code == vt.KeyEnter && tap.Mod&int(vt.ModCtrl|vt.ModShift) != 0 && tap.Mod&int(vt.ModAlt) == 0 {
+		p.emulator.SendText("\n")
+		return nil
+	}
+	// Alt+Backspace erases the word before the cursor (ESC DEL). Some
+	// terminals report it with ctrl too, and the internal screen then sends
+	// a plain ctrl+backspace and the alt is lost.
+	if tap.Code == vt.KeyBackspace && tap.Mod&int(vt.ModAlt) != 0 {
+		p.emulator.SendText("\x1b\x7f")
+		return nil
+	}
 	p.emulator.SendKey(vt.KeyPressEvent{
 		Code: tap.Code,
 		Text: tap.Text,
