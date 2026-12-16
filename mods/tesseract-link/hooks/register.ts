@@ -229,6 +229,14 @@ function fullWindowReset(limits: readonly SessionRateLimit[]): string | undefine
     .at(-1)
 }
 
+// resetOnLimit é quando a conta volta depois de um limite. A última medida
+// pode ter sido antes do turno que estourou, com nenhuma janela ainda em 100%:
+// aí vale a janela de 5h, em vez de o engine segurar a conta fora por um
+// palpite fixo de 5h a partir do erro.
+function resetOnLimit(limits: readonly SessionRateLimit[]): string | undefined {
+  return fullWindowReset(limits) ?? limits.find(limit => limit.kind === 'five_hour')?.resetsAt
+}
+
 // reportContext manda o preenchimento da janela de contexto, que é da
 // conversa desta célula e de mais ninguém. Só a mudança de ponto inteiro.
 async function reportContext($: EngineInterface, percent: number | undefined): Promise<void> {
@@ -461,7 +469,7 @@ export const register: Register = (on, options) => {
 
   on('session.measure', async ($, e, next) => {
     const echoed = await next(e)
-    limitResetsAt = fullWindowReset(e.rateLimits)
+    limitResetsAt = resetOnLimit(e.rateLimits)
     if (withQuota) {
       await reportQuota($, e.rateLimits)
       await reportContext($, e.context.percent)

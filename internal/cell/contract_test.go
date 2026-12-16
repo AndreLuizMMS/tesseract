@@ -225,6 +225,25 @@ func TestConversationFollowsTheNewestTranscript(t *testing.T) {
 	}
 }
 
+// TestConversationInAWorktreeFolderMovesWithItsHistory: an agent that entered
+// a git worktree writes its transcript under the worktree's folder. The move
+// to another account must find it there, or the conversation comes up empty.
+func TestConversationInAWorktreeFolderMovesWithItsHistory(t *testing.T) {
+	const conversation = "99b7c1fb-cb36-4485-b29c-324c994d4607"
+	primary, second, project := t.TempDir(), t.TempDir(), "/home/someone/app"
+	worktree := claudeFolder(primary, project+"/.claude/worktrees/NRV-1")
+	if err := os.MkdirAll(worktree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree, conversation+".jsonl"), []byte("history"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	adoptTranscript([]string{primary, second}, second, project, conversation)
+	if !hasTranscript(second, project, conversation) {
+		t.Fatal("the worktree's transcript wasn't brought to the second account")
+	}
+}
+
 // TestSecondAccountTrustsWhatThePrimaryTrusts keeps a conversation moved to
 // another account from coming back up stuck on the folder-trust question —
 // and keeps a folder never trusted from being trusted behind the user's back.

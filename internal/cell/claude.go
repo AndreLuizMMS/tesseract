@@ -311,10 +311,16 @@ func adoptTranscript(accounts []string, account, directory, conversation string)
 	if info, err := os.Stat(target); err == nil {
 		newestAt = info.ModTime()
 	}
+	// The conversation may have been written under another folder of the
+	// account: an agent that entered a git worktree keeps its transcript under
+	// the worktree's path, not under the cell's. Looking only at the cell's
+	// folder brought the conversation up on the new account with no history.
 	for _, other := range accounts {
-		path := filepath.Join(claudeFolder(other, directory), conversation+".jsonl")
-		if info, err := os.Stat(path); err == nil && !info.IsDir() && info.ModTime().After(newestAt) {
-			newest, newestAt = path, info.ModTime()
+		found, _ := filepath.Glob(filepath.Join(other, "projects", "*", conversation+".jsonl"))
+		for _, path := range found {
+			if info, err := os.Stat(path); err == nil && !info.IsDir() && info.ModTime().After(newestAt) {
+				newest, newestAt = path, info.ModTime()
+			}
 		}
 	}
 	if newest == target {
