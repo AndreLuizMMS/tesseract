@@ -370,6 +370,27 @@ func (s *Server) handleRequest(envelope protocol.Message, respond func(string, a
 		}
 		respond(protocol.TypeSummary, protocol.Summary{Text: text})
 
+	case protocol.TypeAccountAdd:
+		request, err := protocol.Unpack[protocol.AccountAdd](envelope)
+		if err != nil {
+			fail(err)
+			return
+		}
+		fail(s.engine.AddAccount(request.Cell))
+
+	case protocol.TypeAccountRemove:
+		request, err := protocol.Unpack[protocol.AccountRemove](envelope)
+		if err != nil {
+			fail(err)
+			return
+		}
+		text, err := s.engine.RemoveAccount(request.Name)
+		if err != nil {
+			fail(err)
+			return
+		}
+		respond(protocol.TypeSummary, protocol.Summary{Text: text})
+
 	case protocol.TypeMove:
 		request, err := protocol.Unpack[protocol.Move](envelope)
 		if err != nil {

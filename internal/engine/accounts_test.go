@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -332,3 +333,45 @@ func (f *fakeClaude) States() []cell.State     { return nil }
 func (f *fakeClaude) Resize(int, int) error    { return nil }
 func (f *fakeClaude) Scroll(int, bool)         {}
 func (f *fakeClaude) Kill() error              { return nil }
+
+// TestRemoveAccount — an account leaves the config's list only when no cell
+// runs on it, the primary stays, and the folder is never touched.
+func TestRemoveAccount(t *testing.T) {
+	cells := map[string]*fakeClaude{"auth": {state: cell.Idle}}
+	e, _, second := accountsEngine(t, cells)
+	if err := os.MkdirAll(second, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.MkdirAll(filepath.Dir(ConfigPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ConfigPath(), []byte(`{"claudeAccounts":["~/.claude","~/.claude-norven"],"sound":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.RemoveAccount("primary"); err == nil {
+		t.Fatal("the primary can't be removed")
+	}
+	cells["auth"].account = second
+	if _, err := e.RemoveAccount("norven"); err == nil || !strings.Contains(err.Error(), "auth still runs on norven") {
+		t.Fatalf("an account in use is refused, got %v", err)
+	}
+	if len(e.accounts.list()) != 2 {
+		t.Fatal("a refused removal changes nothing")
+	}
+
+	cells["auth"].account = e.accounts.list()[0]
+	if _, err := e.RemoveAccount("norven"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if got := e.accounts.list(); len(got) != 1 {
+		t.Fatalf("the list after removal: %v", got)
+	}
+	if content, _ := os.ReadFile(ConfigPath()); !strings.Contains(string(content), `"sound": true`) {
+		t.Fatalf("the other keys stay: %s", content)
+	}
+	if _, err := os.Stat(second); err != nil {
+		t.Fatalf("the folder stays: %v", err)
+	}
+}

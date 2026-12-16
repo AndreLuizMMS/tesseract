@@ -46,6 +46,14 @@ const (
 	TypeError     = "error"
 )
 
+// The messages that manage the Claude accounts from the screen.
+const (
+	// TypeAccountAdd opens a cell running `ts account add`, the login of
+	// another Claude account; TypeAccountRemove takes one off the list.
+	TypeAccountAdd    = "account-add"
+	TypeAccountRemove = "account-remove"
+)
+
 // Key carries a key into the cell. It carries the key, not its bytes:
 // knowing how to translate a key into bytes is the job of the cell's inner
 // screen, which knows the terminal's modes down there.
@@ -229,6 +237,18 @@ type Move struct {
 	Account string `json:"account"`
 }
 
+// AccountAdd opens the login of another Claude account in a cell next to
+// Cell, in the same project.
+type AccountAdd struct {
+	Cell string `json:"cell"`
+}
+
+// AccountRemove takes the account off the config's list by its name. Its
+// folder and conversations stay on disk.
+type AccountRemove struct {
+	Name string `json:"name"`
+}
+
 // GoToLine moves the cell's reading to a history line, which is where the
 // search ends up.
 type GoToLine struct {
@@ -370,8 +390,10 @@ type Cell struct {
 	// Account is the name of the Claude account the cell's conversation runs
 	// on, and AccountOut says that account is at its usage limit. Empty with a
 	// single account, or with no Claude running.
-	Account    string `json:"account,omitempty"`
-	AccountOut bool   `json:"accountOut,omitempty"`
+	// AccountEmail is that account's login email, when known.
+	Account      string `json:"account,omitempty"`
+	AccountEmail string `json:"accountEmail,omitempty"`
+	AccountOut   bool   `json:"accountOut,omitempty"`
 }
 
 // Project is one column of the mosaic.
@@ -411,7 +433,9 @@ type State struct {
 // it, and Until — the clock time it comes back, "15:04" — while it's at its
 // limit. An account at its limit reads 100%, rolling over when it comes back.
 type Account struct {
-	Name  string `json:"name"`
+	Name string `json:"name"`
+	// Email is who is logged into the account; empty when unknown.
+	Email string `json:"email,omitempty"`
 	Quota *Quota `json:"quota,omitempty"`
 	Until string `json:"until,omitempty"`
 }

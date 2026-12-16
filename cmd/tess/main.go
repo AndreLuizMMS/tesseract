@@ -388,6 +388,13 @@ func waitSummary(client *screen.Client) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if envelope.Type == protocol.TypeError {
+			failure, err := protocol.Unpack[protocol.Error](envelope)
+			if err != nil {
+				return "", err
+			}
+			return "", errors.New(failure.Message)
+		}
 		if envelope.Type != protocol.TypeSummary {
 			continue
 		}

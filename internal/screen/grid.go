@@ -626,7 +626,11 @@ func cellBox(item protocol.Cell, hue theme.Hue, mode keyboard.Mode, focused bool
 	// right end of the line, gives way to the window's warning and outlives
 	// the answer.
 	account := ""
-	if text := " " + item.Account + " "; item.Account != "" && filler >= lipgloss.Width(text)+2 {
+	text := " " + item.AccountEmail + " "
+	if item.AccountEmail == "" || filler < lipgloss.Width(text)+2 {
+		text = " " + item.Account + " "
+	}
+	if item.Account != "" && filler >= lipgloss.Width(text)+2 {
 		paintAccount := paintNote
 		if item.AccountOut {
 			paintAccount = paintWarn

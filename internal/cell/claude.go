@@ -149,6 +149,18 @@ func accountState(account string) string {
 	return filepath.Join(account, ".claude.json")
 }
 
+// AccountEmail is the login email of the account in folder, read from its
+// state file. Empty when nobody is logged in or the file can't be read.
+func AccountEmail(account string) string {
+	state, err := readState(accountState(account))
+	if err != nil {
+		return ""
+	}
+	oauth, _ := state["oauthAccount"].(map[string]any)
+	email, _ := oauth["emailAddress"].(string)
+	return email
+}
+
 // carryTrust answers "do you trust this folder?" on another account the way
 // it was already answered on Claude Code's own. A conversation moved there
 // because the first account hit its limit would otherwise come back up

@@ -33,13 +33,16 @@ type claudeLogin struct {
 	Subscription string `json:"subscriptionType"`
 }
 
-// account runs `ts account` and `ts account add`.
+// account runs `ts account`, `ts account add` and `ts account remove`.
 func account(args []string) error {
 	if len(args) == 0 {
 		return listAccounts()
 	}
+	if args[0] == "remove" && len(args) == 2 {
+		return removeAccount(args[1])
+	}
 	if args[0] != "add" || len(args) > 2 {
-		return errors.New("usage: ts account [add [name]]")
+		return errors.New("usage: ts account [add [name] | remove name]")
 	}
 	name := ""
 	if len(args) == 2 {
@@ -133,6 +136,25 @@ func addAccount(name string) error {
 	fmt.Printf("%s %s · %s, sharing the primary's instructions, settings, skills, plugins and MCP servers\n", theme.Glyph, shortPath(folder), describeLogin(program, folder))
 	fmt.Printf("  new Claude cells run on %s while it has quota, and a conversation that runs out moves on down the list: %s\n", shortPath(accounts[0]), strings.Join(shortPaths(accounts), " → "))
 	fmt.Println("  engine:", tellEngine())
+	return nil
+}
+
+// removeAccount has the running engine take the account off the list. The
+// engine refuses while a cell runs on it; the folder is never touched.
+func removeAccount(name string) error {
+	client, err := screen.Connect(engine.SocketPath())
+	if err != nil {
+		return errors.New("the engine isn't running: start it, then remove the account")
+	}
+	defer client.Close()
+	if err := client.Send(protocol.TypeAccountRemove, protocol.AccountRemove{Name: name}); err != nil {
+		return err
+	}
+	summary, err := waitSummary(client)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s %s removed from the list, its folder stays; engine: %s\n", theme.Glyph, name, summary)
 	return nil
 }
 

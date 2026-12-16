@@ -15,6 +15,27 @@ import (
 type AccountPicker struct {
 	Cell     string
 	Selected int
+	// Removing is the account x asked to remove, waiting for y.
+	Removing string
+}
+
+// label is how an account reads: its login email and its name, or just the
+// name while the email isn't known.
+func label(account protocol.Account) string {
+	if account.Email == "" {
+		return account.Name
+	}
+	return account.Email + " (" + account.Name + ")"
+}
+
+// AskRemove puts the highlighted account up for removal, or says why it
+// can't be: the primary stays.
+func (p *AccountPicker) AskRemove(accounts []protocol.Account) string {
+	if p.Selected <= 0 || p.Selected >= len(accounts) {
+		return "The primary account can't be removed. ↑↓ picks another."
+	}
+	p.Removing = accounts[p.Selected].Name
+	return ""
 }
 
 // NewAccountPicker opens the picker on the account the cell runs on, or says
@@ -68,7 +89,7 @@ func (p *AccountPicker) Key(action keyboard.Action, accounts []protocol.Account,
 
 // Draw builds the picker's box for the cell as it is now.
 func (p *AccountPicker) Draw(width int, accounts []protocol.Account, item protocol.Cell) []string {
-	inner := min(width-8, 60)
+	inner := min(width-8, 84)
 	var body []string
 	for i, account := range accounts {
 		usage := "–"
@@ -83,17 +104,21 @@ func (p *AccountPicker) Draw(width int, accounts []protocol.Account, item protoc
 			status += "← current"
 		}
 		if i == p.Selected {
-			row := pad(account.Name, 12) + pad(usage, 6) + status
+			row := pad(label(account), 34) + pad(usage, 6) + status
 			body = append(body, selectedBar+selectedRowColor.Render(" "+pad(row, max(inner-5, 1))))
 			continue
 		}
-		body = append(body, "  "+barColor.Render(pad(account.Name, 12))+mutedColor.Render(pad(usage, 6))+paintStatus.Render(status))
+		body = append(body, "  "+barColor.Render(pad(label(account), 34))+mutedColor.Render(pad(usage, 6))+paintStatus.Render(status))
 	}
 	body = append(body, "")
 	// Moving restarts the conversation's Claude: whatever it's doing stops.
 	if item.State == "working" || item.State == "approve" {
 		body = append(body, "  "+warnColor.Render("moving cuts the turn in progress"))
 	}
-	body = append(body, "  "+hints("↑↓ choose", "↵ move here", "esc cancel"))
+	if p.Removing != "" {
+		body = append(body, "  "+warnColor.Render("remove "+p.Removing+"? its folder and conversations stay on disk"), "  "+hints("y remove", "any other key cancels"))
+		return floatingBox("ACCOUNT · "+item.Name, body, inner)
+	}
+	body = append(body, "  "+hints("↑↓ choose", "↵ move here", "n add", "x remove", "esc cancel"))
 	return floatingBox("ACCOUNT · "+item.Name, body, inner)
 }

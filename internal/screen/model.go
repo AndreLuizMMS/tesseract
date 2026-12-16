@@ -620,6 +620,23 @@ func (m *Model) handleAccountPicker(key string) {
 	if item := m.cellByID(m.accountPicker.Cell); item != nil {
 		current = item.Account
 	}
+	// n and x are the picker's own keys, and while x waits for its y, so is
+	// every other key.
+	switch picker := m.accountPicker; {
+	case picker.Removing != "":
+		if key == "y" {
+			m.send(protocol.TypeAccountRemove, protocol.AccountRemove{Name: picker.Removing})
+		}
+		picker.Removing = ""
+		return
+	case key == "n":
+		m.send(protocol.TypeAccountAdd, protocol.AccountAdd{Cell: picker.Cell})
+		m.accountPicker = nil
+		return
+	case key == "x":
+		m.err = picker.AskRemove(m.state.Accounts)
+		return
+	}
 	move, refusal, open := m.accountPicker.Key(keyboard.Lookup(keyboard.Form, key), m.state.Accounts, current)
 	m.err = refusal
 	if !open {

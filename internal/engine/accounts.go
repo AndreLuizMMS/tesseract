@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -108,6 +110,86 @@ func (e *Engine) ReloadAccounts() (string, error) {
 	return fmt.Sprintf("%d Claude accounts, primary %s", len(folders), filepath.Base(folders[0])), nil
 }
 
+// AddAccount opens the login of another Claude account in a cell of the
+// project the picker's cell belongs to. When `ts account add` ends, it has
+// the engine read the accounts again.
+func (e *Engine) AddAccount(cellID string) error {
+	e.mu.Lock()
+	path := ""
+	for _, p := range e.projects {
+		for _, c := range p.cells {
+			if c.id == cellID {
+				path = p.path
+			}
+		}
+	}
+	e.mu.Unlock()
+	if path == "" {
+		return fmt.Errorf("cell %s does not exist", cellID)
+	}
+	_, err := e.Create(protocol.Create{Path: path, Type: "login", Name: "login claude"})
+	return err
+}
+
+// RemoveAccount takes an account off the config's list and reloads it. The
+// account's folder and its transcripts stay where they are, and so does any
+// conversation running there, which is why an account in use is refused.
+func (e *Engine) RemoveAccount(name string) (string, error) {
+	folder := ""
+	for i, candidate := range e.accounts.list() {
+		if i > 0 && accountName(candidate) == name {
+			folder = candidate
+		}
+	}
+	if folder == "" {
+		return "", fmt.Errorf("No Claude account named %s to remove. The primary stays.", name)
+	}
+	e.mu.Lock()
+	for _, p := range e.projects {
+		for _, c := range p.cells {
+			if c.proc == nil {
+				continue
+			}
+			if agent, _ := claudeOf(c.proc); agent != nil && accountOf(agent) == folder {
+				e.mu.Unlock()
+				return "", fmt.Errorf("%s still runs on %s. Move it to another account first.", c.name, name)
+			}
+		}
+	}
+	e.mu.Unlock()
+
+	path := ConfigPath()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	raw := map[string]json.RawMessage{}
+	if err := json.Unmarshal(content, &raw); err != nil {
+		return "", fmt.Errorf("%s doesn't parse, so it wasn't touched: %w", path, err)
+	}
+	var listed []string
+	if err := json.Unmarshal(raw["claudeAccounts"], &listed); err != nil {
+		return "", errors.New("the config lists no Claude accounts")
+	}
+	kept := listed[:0]
+	for _, entry := range listed {
+		if expanded := ExpandAccounts([]string{entry}); len(expanded) == 0 || expanded[0] != folder {
+			kept = append(kept, entry)
+		}
+	}
+	if raw["claudeAccounts"], err = json.Marshal(kept); err != nil {
+		return "", err
+	}
+	written, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, append(written, '\n'), 0o644); err != nil {
+		return "", err
+	}
+	return e.ReloadAccounts()
+}
+
 // current is the account a cell born now runs on (see pick).
 func (a *accounts) current() string {
 	folder, _ := a.pick()
@@ -194,7 +276,7 @@ func (a *accounts) usage() []protocol.Account {
 	now := time.Now()
 	var all []protocol.Account
 	for _, folder := range a.list() {
-		entry := protocol.Account{Name: accountName(folder), Quota: ReadQuota(folder)}
+		entry := protocol.Account{Name: accountName(folder), Email: cell.AccountEmail(folder), Quota: ReadQuota(folder)}
 		if until, out := a.outUntil(folder); out {
 			quota := protocol.Quota{Percent: 100, Rollover: timeRemaining(until.Sub(now))}
 			if entry.Quota != nil {

@@ -583,6 +583,7 @@ func (e *Engine) Snapshot() protocol.State {
 			if agent, _ := claudeOf(next.proc); agent != nil {
 				if folder := accountOf(agent); folder != "" {
 					cellSnapshot.Account = accountName(folder)
+					cellSnapshot.AccountEmail = cell.AccountEmail(folder)
 					_, cellSnapshot.AccountOut = e.accounts.outUntil(folder)
 				}
 			}
