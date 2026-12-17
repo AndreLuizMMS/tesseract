@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/vt"
 
 	"github.com/andreluiz/tesseract/internal/engine/history"
@@ -463,6 +464,10 @@ func TestModifiedEnterBreaksTheLine(t *testing.T) {
 		{vt.KeyEnter, int(vt.ModShift), "\n"},
 		{vt.KeyBackspace, int(vt.ModAlt), "\x1b\x7f"},
 		{vt.KeyBackspace, int(vt.ModAlt | vt.ModCtrl), "\x1b\x7f"},
+		// NumLock and CapsLock come along on esc and the arrows.
+		{vt.KeyEscape, int(uv.ModNumLock), "\x1b"},
+		{vt.KeyEscape, int(uv.ModCapsLock), "\x1b"},
+		{vt.KeyUp, int(uv.ModNumLock), "\x1b[A"},
 	} {
 		screen := vt.NewSafeEmulator(20, 2)
 		p := &Process{emulator: screen}

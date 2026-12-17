@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/vt"
 	"github.com/creack/pty"
 )
@@ -386,6 +387,10 @@ func (p *Process) Key(tap Keystroke) error {
 		p.emulator.Paste(tap.Paste)
 		return nil
 	}
+	// The lock keys are a state of the keyboard, not part of the keystroke,
+	// and the internal screen sends nothing for a key that carries one: with
+	// NumLock on, esc and the arrows were silently lost.
+	tap.Mod &^= int(uv.ModCapsLock | uv.ModNumLock | uv.ModScrollLock)
 	// A key that prints something goes in as text: what it writes is what
 	// matters, so an uppercase letter with shift doesn't get lost along the
 	// way.
